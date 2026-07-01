@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulasi Konsensus Proof-of-Stake</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #0A0E14;
+    --panel: #121821;
+    --panel-2: #161D28;
+    --border: #232D3B;
+    --text: #E7ECF3;
+    --muted: #7C8798;
+    --gold: #E8B339;
+    --teal: #45D6C4;
+    --red: #F1555F;
+    --violet: #8B7CF6;
+    --radius: 14px;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; }
+  body{
+    background:
+      radial-gradient(circle at 15% 0%, rgba(139,124,246,0.08), transparent 45%),
+      radial-gradient(circle at 85% 100%, rgba(69,214,196,0.07), transparent 45%),
+      var(--bg);
+    color: var(--text);
+    font-family:'Inter', sans-serif;
+    min-height:100vh;
+    padding: 28px 20px 60px;
+  }
+  .wrap{ max-width: 1180px; margin:0 auto; }
+
+  /* HEADER */
+  header{ margin-bottom:22px; }
+  .eyebrow{
+    font-family:'Space Mono', monospace;
+    font-size:12px;
+    letter-spacing:0.14em;
+    text-transform:uppercase;
+    color: var(--gold);
+    margin-bottom:8px;
+  }
+  h1{
+    font-family:'Space Mono', monospace;
+    font-size: clamp(24px,4vw,34px);
+    margin:0 0 8px;
+    letter-spacing:-0.01em;
+  }
+  header p{
+    color: var(--muted);
+    max-width: 680px;
+    line-height:1.55;
+    margin:0;
+    font-size:14.5px;
+  }
+
+  /* HOW IT WORKS */
+  .steps{
+    display:grid;
+    grid-template-columns: repeat(4,1fr);
+    gap:12px;
+    margin: 20px 0 26px;
+  }
+  .step{
+    background: var(--panel);
+    border:1px solid var(--border);
+    border-radius: var(--radius);
+    padding:14px 16px;
+  }
+  .step .num{
+    font-family:'Space Mono', monospace;
+    color: var(--gold);
+    font-size:12px;
+    margin-bottom:6px;
+  }
+  .step .txt{ font-size:13px; color:var(--text); line-height:1.4; }
+  .step .txt b{ color: var(--teal); font-weight:600; }
+
+  /* GRID SHELL */
+  .app-shell{
+    display:grid;
+    grid-template-columns: 340px 1fr;
+    grid-template-areas:
+      "sidebar wheel"
+      "chain chain"
+      "log log";
+    gap:18px;
+  }
+  @media (max-width: 900px){
+    .app-shell{ grid-template-columns: 1fr; grid-template-areas: "sidebar" "wheel" "chain" "log"; }
+    .steps{ grid-template-columns: repeat(2,1fr); }
+  }
+
+  .panel{
+    background: var(--panel);
+    border:1px solid var(--border);
+    border-radius: var(--radius);
+    padding:18px;
+  }
+  .panel h2{
+    font-family:'Space Mono', monospace;
+    font-size:13px;
+    text-transform:uppercase;
+    letter-spacing:0.08em;
+    color: var(--muted);
+    margin:0 0 14px;
+  }
+
+  /* SIDEBAR */
+  #sidebar{ grid-area:sidebar; display:flex; flex-direction:column; gap:16px; }
+  .controls-row{ display:flex; flex-wrap:wrap; gap:8px; }
+  button{
+    font-family:'Inter', sans-serif;
+    font-weight:600;
+    font-size:13px;
+    border-radius:9px;
+    border:1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+    padding:9px 13px;
+    cursor:pointer;
+    transition: all .15s ease;
+  }
+  button:hover:not(:disabled){ border-color:var(--gold); color:var(--gold); }
+  button:disabled{ opacity:0.4; cursor:not-allowed; }
+  button.primary{ background: var(--gold); color:#1A1400; border-color:var(--gold); }
+  button.primary:hover:not(:disabled){ filter:brightness(1.08); color:#1A1400; }
+  button.ghost{ background:transparent; }
+  button.small{ padding:5px 9px; font-size:12px; }
+
+  select{
+    background: var(--panel-2);
+    color: var(--text);
+    border:1px solid var(--border);
+    border-radius:9px;
+    padding:7px 9px;
+    font-family:'Inter', sans-serif;
+    font-size:13px;
+  }
+  .speed-row{ display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--muted); }
+
+  .validator-list{ display:flex; flex-direction:column; gap:10px; max-height: 430px; overflow-y:auto; padding-right:4px; }
+  .validator-list::-webkit-scrollbar{ width:6px; }
+  .validator-list::-webkit-scrollbar-thumb{ background:var(--border); border-radius:4px; }
+
+  .v-card{
+    background: var(--panel-2);
+    border:1px solid var(--border);
+    border-radius:11px;
+    padding:11px 12px;
+    position:relative;
+    transition: border-color .3s, box-shadow .3s;
+  }
+  .v-card.is-proposer{ border-color: var(--gold); box-shadow:0 0 0 1px var(--gold) inset; }
+  .v-card.is-slashed{ animation: slashFlash 0.9s ease; }
+  @keyframes slashFlash{
+    0%{ border-color:var(--red); box-shadow:0 0 0 1px var(--red) inset; }
+    100%{ border-color:var(--border); box-shadow:none; }
+  }
+  .v-top{ display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+  .v-dot{ width:11px; height:11px; border-radius:50%; flex-shrink:0; }
+  .v-name{ font-weight:600; font-size:13.5px; flex:1; }
+  .v-remove{ border:none; background:transparent; color:var(--muted); cursor:pointer; font-size:15px; line-height:1; padding:2px 4px; }
+  .v-remove:hover{ color: var(--red); }
+  .v-stakerow{ display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+  .v-stakerow input[type=range]{ flex:1; accent-color: var(--gold); }
+  .v-stake-val{ font-family:'Space Mono',monospace; font-size:11.5px; color:var(--muted); min-width:64px; text-align:right; }
+  .v-meta{ display:flex; justify-content:space-between; align-items:center; font-size:11.5px; color:var(--muted); }
+  .v-weight{ font-family:'Space Mono',monospace; color: var(--teal); }
+  .v-byz{ display:flex; align-items:center; gap:5px; cursor:pointer; user-select:none; }
+  .v-byz input{ accent-color: var(--red); }
+
+  /* WHEEL AREA */
+  #wheel-area{ grid-area:wheel; display:flex; flex-direction:column; align-items:center; gap:16px; }
+  .wheel-stage{
+    position:relative;
+    width:280px; height:280px;
+    margin-top:6px;
+  }
+  .wheel{
+    width:100%; height:100%;
+    border-radius:50%;
+    border: 6px solid #060a10;
+    box-shadow: 0 0 0 1px var(--border), 0 20px 50px -20px rgba(0,0,0,0.7);
+    transition: transform 2.4s cubic-bezier(0.15,0.65,0.1,1);
+  }
+  .wheel-pointer{
+    position:absolute; top:-4px; left:50%; transform:translateX(-50%);
+    width:0; height:0;
+    border-left:11px solid transparent;
+    border-right:11px solid transparent;
+    border-top:18px solid var(--gold);
+    filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5));
+    z-index:5;
+  }
+  .wheel-center{
+    position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+    width:118px; height:118px; border-radius:50%;
+    background: var(--bg);
+    border:1px solid var(--border);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; z-index:4;
+  }
+  .wc-label{ font-size:10px; text-transform:uppercase; letter-spacing:0.08em; color:var(--muted); margin-bottom:4px; }
+  .wc-value{ font-family:'Space Mono',monospace; font-size:15px; font-weight:700; color:var(--text); padding:0 6px; line-height:1.25; }
+
+  .round-status{
+    font-family:'Space Mono',monospace;
+    font-size:13px;
+    color: var(--muted);
+    min-height:18px;
+    text-align:center;
+  }
+  .round-status.active{ color: var(--gold); }
+  .round-status.ok{ color: var(--teal); }
+  .round-status.fail{ color: var(--red); }
+
+  .stat-row{ display:grid; grid-template-columns: repeat(4,1fr); gap:10px; width:100%; }
+  .stat-box{
+    background: var(--panel-2);
+    border:1px solid var(--border);
+    border-radius:10px;
+    padding:10px 8px;
+    text-align:center;
+  }
+  .stat-box .n{ font-family:'Space Mono',monospace; font-size:18px; font-weight:700; color:var(--gold); }
+  .stat-box .l{ font-size:10.5px; color:var(--muted); text-transform:uppercase; letter-spacing:0.05em; margin-top:2px; }
+
+  /* CHAIN */
+  #chain-panel{ grid-area:chain; }
+  .chain-scroll{
+    display:flex; gap:10px; overflow-x:auto; padding:6px 2px 12px;
+  }
+  .chain-scroll::-webkit-scrollbar{ height:6px; }
+  .chain-scroll::-webkit-scrollbar-thumb{ background:var(--border); border-radius:4px; }
+  .block{
+    flex: 0 0 auto;
+    width:132px;
+    background: var(--panel-2);
+    border:1px solid var(--border);
+    border-left:3px solid var(--muted);
+    border-radius:10px;
+    padding:10px 11px;
+    position:relative;
+  }
+  .block::after{
+    content:'→';
+    position:absolute; right:-14px; top:50%; transform:translateY(-50%);
+    color: var(--border); font-size:14px;
+  }
+  .block:last-child::after{ display:none; }
+  .block.finalized{ border-left-color: var(--teal); }
+  .block.orphaned{ border-left-color: var(--red); opacity:0.75; }
+  .b-height{ font-family:'Space Mono',monospace; font-size:11px; color:var(--muted); }
+  .b-proposer{ font-weight:700; font-size:13px; margin:4px 0 6px; }
+  .b-votes{ font-family:'Space Mono',monospace; font-size:11px; color:var(--muted); }
+  .b-status{ font-size:11px; margin-top:6px; font-weight:600; }
+  .b-status.ok{ color: var(--teal); }
+  .b-status.fail{ color: var(--red); }
+  .chain-empty{ color:var(--muted); font-size:13px; padding:10px 2px; }
+
+  /* LOG */
+  #log-panel{ grid-area:log; }
+  .log-list{ display:flex; flex-direction:column-reverse; gap:0; max-height:190px; overflow-y:auto; }
+  .log-list::-webkit-scrollbar{ width:6px; }
+  .log-list::-webkit-scrollbar-thumb{ background:var(--border); border-radius:4px; }
+  .log-entry{
+    display:flex; gap:9px; align-items:flex-start;
+    padding:7px 2px; border-bottom:1px solid var(--border);
+    font-size:12.5px; line-height:1.4;
+  }
+  .log-entry:first-child{ border-bottom:none; }
+  .log-dot{ width:7px; height:7px; border-radius:50%; margin-top:5px; flex-shrink:0; }
+  .log-dot.info{ background: var(--muted); }
+  .log-dot.ok{ background: var(--teal); }
+  .log-dot.warn{ background: var(--gold); }
+  .log-dot.danger{ background: var(--red); }
+  .log-ep{ font-family:'Space Mono',monospace; color:var(--muted); flex-shrink:0; }
+  .log-empty{ color:var(--muted); font-size:13px; padding:6px 2px; }
+
+  .footnote{ margin-top:24px; text-align:center; color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow">Simulator Edukasi</div>
+    <h1>Simulasi Konsensus Proof-of-Stake</h1>
+    <p>Amati bagaimana validator dipilih secara acak berbobot stake untuk mengusulkan blok, bagaimana atestasi menentukan finalitas, dan bagaimana reward serta slashing memengaruhi saldo validator dari waktu ke waktu.</p>
+  </header>
+
+  <div class="steps">
+    <div class="step"><div class="num">01</div><div class="txt">Sistem memilih <b>pengusul blok</b> secara acak — semakin besar stake, semakin besar peluang terpilih.</div></div>
+    <div class="step"><div class="num">02</div><div class="txt">Validator lain memberikan <b>atestasi (vote)</b>, masing-masing berbobot sesuai jumlah stake mereka.</div></div>
+    <div class="step"><div class="num">03</div><div class="txt">Blok jadi <b>final</b> jika suara yang setuju mencapai ≥ 2/3 dari total stake aktif.</div></div>
+    <div class="step"><div class="num">04</div><div class="txt">Validator jujur mendapat <b>reward</b>; validator nakal berisiko kena <b>slashing</b> (stake dipotong).</div></div>
+  </div>
+
+  <div class="app-shell">
+
+    <!-- SIDEBAR -->
+    <div id="sidebar" class="panel">
+      <h2>Kontrol Simulasi</h2>
+      <div class="controls-row">
+        <button id="btnStart" class="primary">▶ Mulai Otomatis</button>
+        <button id="btnStep" class="ghost">→ Blok Berikutnya</button>
+        <button id="btnReset" class="ghost">⟲ Reset</button>
+      </div>
+      <div class="speed-row">
+        Kecepatan:
+        <select id="speedSelect">
+          <option value="7000">Lambat</option>
+          <option value="3200" selected>Normal</option>
+          <option value="1000">Cepat</option>
+        </select>
+      </div>
+
+      <h2 style="margin-top:20px;">Validator (<span id="vCount">0</span>)</h2>
+      <div class="controls-row" style="margin-bottom:12px;">
+        <button id="btnAddValidator" class="ghost small">+ Tambah Validator</button>
+      </div>
+      <div id="validatorList" class="validator-list"></div>
+    </div>
+
+    <!-- WHEEL -->
+    <div id="wheel-area" class="panel">
+      <h2 style="align-self:flex-start;">Roda Pemilihan Pengusul</h2>
+      <div class="wheel-stage">
+        <div class="wheel-pointer"></div>
+        <div id="wheel" class="wheel"></div>
+        <div class="wheel-center">
+          <div class="wc-label">Epoch</div>
+          <div id="wcValue" class="wc-value">0</div>
+        </div>
+      </div>
+      <div id="roundStatus" class="round-status">Tekan “Blok Berikutnya” atau “Mulai Otomatis” untuk memulai.</div>
+      <div class="stat-row">
+        <div class="stat-box"><div id="statTotalStake" class="n">0</div><div class="l">Total Stake</div></div>
+        <div class="stat-box"><div id="statFinal" class="n">0</div><div class="l">Blok Final</div></div>
+        <div class="stat-box"><div id="statOrphan" class="n">0</div><div class="l">Blok Ditolak</div></div>
+        <div class="stat-box"><div id="statSlash" class="n">0</div><div class="l">Slashing</div></div>
+      </div>
+    </div>
+
+    <!-- CHAIN -->
+    <div id="chain-panel" class="panel">
+      <h2>Rantai Blok</h2>
+      <div id="chainScroll" class="chain-scroll">
+        <div class="chain-empty">Belum ada blok. Mulai simulasi untuk membentuk rantai.</div>
+      </div>
+    </div>
+
+    <!-- LOG -->
+    <div id="log-panel" class="panel">
+      <h2>Log Peristiwa</h2>
+      <div id="logList" class="log-list">
+        <div class="log-empty">Log akan muncul di sini seiring simulasi berjalan.</div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="footnote">Simulasi ini adalah penyederhanaan untuk tujuan edukasi, bukan implementasi protokol PoS yang sebenarnya.</div>
+</div>
+
+<script>
+(function(){
+  const PALETTE = ['#E8B339','#45D6C4','#8B7CF6','#F1555F','#5B9EE8','#5FD98A','#F08A3C','#D45FC0'];
+  const FINALITY_THRESHOLD = 2/3;
+
+  let validators = [
+    mkV('Node Alpha', 180),
+    mkV('Node Beta', 120),
+    mkV('Node Gamma', 90),
+    mkV('Node Delta', 60),
+    mkV('Node Epsilon', 40),
+    mkV('Node Zeta', 30),
+  ];
+  let idCounter = validators.length;
+  let epoch = 0;
+  let chain = [];
+  let stats = { final:0, orphan:0, slash:0 };
+  let running = false;
+  let inRound = false;
+  let autoTimer = null;
+  let currentRotation = 0;
+
+  function mkV(name, stake){
+    idCounter = (typeof idCounter === 'number') ? idCounter : 0;
+    return { id: 'v'+Math.random().toString(36).slice(2,9), name, stake, color: null, byzantine:false, status:'active' };
+  }
+
+  function assignColors(){
+    validators.forEach((v,i)=>{ if(!v.color) v.color = PALETTE[i % PALETTE.length]; });
+  }
+  assignColors();
+
+  // ---------- DOM refs ----------
+  const el = {
+    validatorList: document.getElementById('validatorList'),
+    vCount: document.getElementById('vCount'),
+    wheel: document.getElementById('wheel'),
+    wcValue: document.getElementById('wcValue'),
+    roundStatus: document.getElementById('roundStatus'),
+    statTotalStake: document.getElementById('statTotalStake'),
+    statFinal: document.getElementById('statFinal'),
+    statOrphan: document.getElementById('statOrphan'),
+    statSlash: document.getElementById('statSlash'),
+    chainScroll: document.getElementById('chainScroll'),
+    logList: document.getElementById('logList'),
+    btnStart: document.getElementById('btnStart'),
+    btnStep: document.getElementById('btnStep'),
+    btnReset: document.getElementById('btnReset'),
+    btnAdd: document.getElementById('btnAddValidator'),
+    speedSelect: document.getElementById('speedSelect'),
+  };
+
+  // ---------- Rendering ----------
+  function totalStake(){ return validators.reduce((s,v)=>s+v.stake,0); }
+
+  function renderValidators(highlightId){
+    el.vCount.textContent = validators.length;
+    const total = totalStake();
+    el.validatorList.innerHTML = '';
+    validators.forEach(v=>{
+      const pct = total>0 ? (v.stake/total*100) : 0;
+      const card = document.createElement('div');
+      card.className = 'v-card' + (v.id===highlightId ? ' is-proposer':'');
+      card.dataset.id = v.id;
+      card.innerHTML = `
+        <div class="v-top">
+          <div class="v-dot" style="background:${v.color}"></div>
+          <div class="v-name">${v.name}</div>
+          <button class="v-remove" title="Hapus validator">×</button>
+        </div>
+        <div class="v-stakerow">
+          <input type="range" min="5" max="400" value="${Math.round(v.stake)}" ${inRound?'disabled':''}>
+          <span class="v-stake-val">${Math.round(v.stake)} stake</span>
+        </div>
+        <div class="v-meta">
+          <label class="v-byz"><input type="checkbox" ${v.byzantine?'checked':''} ${inRound?'disabled':''}> Nakal</label>
+          <span class="v-weight">${pct.toFixed(1)}%</span>
+        </div>
+      `;
+      const range = card.querySelector('input[type=range]');
+      range.addEventListener('input', e=>{
+        v.stake = parseFloat(e.target.value);
+        renderValidators();
+        renderWheel();
+        renderStats();
+      });
+      const byz = card.querySelector('input[type=checkbox]');
+      byz.addEventListener('change', e=>{ v.byzantine = e.target.checked; });
+      card.querySelector('.v-remove').addEventListener('click', ()=>{
+        if(validators.length<=2 || inRound) return;
+        validators = validators.filter(x=>x.id!==v.id);
+        renderValidators(); renderWheel(); renderStats();
+      });
+      el.validatorList.appendChild(card);
+    });
+  }
+
+  function buildSegments(){
+    const total = totalStake();
+    let acc = 0;
+    return validators.map(v=>{
+      const start = total>0 ? acc/total*360 : 0;
+      acc += v.stake;
+      const end = total>0 ? acc/total*360 : 0;
+      return { id:v.id, start, end, mid:(start+end)/2, color:v.color };
+    });
+  }
+
+  function renderWheel(){
+    const segs = buildSegments();
+    const total = totalStake();
+    if(total<=0){ el.wheel.style.background = '#1a212c'; return; }
+    const stops = segs.map(s=>`${s.color} ${s.start}deg ${s.end}deg`).join(', ');
+    el.wheel.style.background = `conic-gradient(from 0deg, ${stops})`;
+  }
+
+  function renderStats(){
+    el.statTotalStake.textContent = Math.round(totalStake());
+    el.statFinal.textContent = stats.final;
+    el.statOrphan.textContent = stats.orphan;
+    el.statSlash.textContent = stats.slash;
+    el.wcValue.textContent = epoch;
+  }
+
+  function renderChain(){
+    if(chain.length===0){
+      el.chainScroll.innerHTML = '<div class="chain-empty">Belum ada blok. Mulai simulasi untuk membentuk rantai.</div>';
+      return;
+    }
+    el.chainScroll.innerHTML = chain.map(b=>`
+      <div class="block ${b.finalized?'finalized':'orphaned'}">
+        <div class="b-height">#${b.height}</div>
+        <div class="b-proposer" style="color:${b.color}">${b.proposer}</div>
+        <div class="b-votes">${b.votePct.toFixed(0)}% suara setuju</div>
+        <div class="b-status ${b.finalized?'ok':'fail'}">${b.finalized?'✓ Final':'✕ Ditolak'}</div>
+      </div>
+    `).join('');
+    el.chainScroll.scrollLeft = el.chainScroll.scrollWidth;
+  }
+
+  function log(msg, type){
+    const list = el.logList;
+    if(list.querySelector('.log-empty')) list.innerHTML='';
+    const entry = document.createElement('div');
+    entry.className = 'log-entry';
+    entry.innerHTML = `<span class="log-dot ${type||'info'}"></span><span class="log-ep">E${epoch}</span><span>${msg}</span>`;
+    list.appendChild(entry);
+    list.scrollTop = list.scrollHeight;
+  }
+
+  function setStatus(text, cls){
+    el.roundStatus.className = 'round-status' + (cls?(' '+cls):'');
+    el.roundStatus.textContent = text;
+  }
+
+  // ---------- Consensus logic ----------
+  function weightedPick(){
+    const total = totalStake();
+    let r = Math.random()*total;
+    for(const v of validators){
+      if(r < v.stake) return v;
+      r -= v.stake;
+    }
+    return validators[validators.length-1];
+  }
+
+  function spinTo(targetId){
+    return new Promise(resolve=>{
+      const segs = buildSegments();
+      const seg = segs.find(s=>s.id===targetId);
+      const width = seg.end - seg.start;
+      const jitter = width>6 ? (Math.random()*(width*0.5) - width*0.25) : 0;
+      const targetAngle = ((seg.mid + jitter) % 360 + 360) % 360;
+      const currentMod = ((currentRotation % 360)+360)%360;
+      let delta = ((360 - targetAngle) - currentMod + 360) % 360;
+      delta += 360 * (4 + Math.floor(Math.random()*3));
+      currentRotation += delta;
+      el.wheel.style.transform = `rotate(${currentRotation}deg)`;
+      setTimeout(resolve, 2450);
+    });
+  }
+
+  function runRound(){
+    if(inRound) return Promise.resolve();
+    inRound = true;
+    epoch += 1;
+    renderValidators();
+    renderStats();
+
+    const proposer = weightedPick();
+    setStatus('Memilih pengusul blok…', 'active');
+    log(`Memutar roda untuk memilih pengusul blok #${epoch}…`, 'info');
+
+    return spinTo(proposer.id).then(()=>{
+      renderValidators(proposer.id);
+      setStatus(`${proposer.name} terpilih sebagai pengusul. Mengumpulkan atestasi…`, 'active');
+      log(`<b>${proposer.name}</b> mengusulkan blok #${epoch}.`, 'info');
+      return wait(950);
+    }).then(()=>{
+      // Voting phase
+      const total = totalStake();
+      let yesStake = 0;
+      validators.forEach(v=>{
+        const honestChance = v.byzantine ? 0.5 : 0.97;
+        const votesYes = Math.random() < honestChance;
+        if(votesYes) yesStake += v.stake;
+      });
+      const votePct = total>0 ? (yesStake/total*100) : 0;
+      const finalized = (yesStake/total) >= FINALITY_THRESHOLD;
+
+      if(finalized){
+        stats.final++;
+        proposer.stake += 3 + proposer.stake*0.01;
+        validators.forEach(v=>{ if(v.id!==proposer.id) v.stake += v.stake*0.01*0.4; });
+        setStatus(`Blok #${epoch} FINAL — ${votePct.toFixed(0)}% suara setuju.`, 'ok');
+        log(`Blok #${epoch} dari <b>${proposer.name}</b> mencapai finalitas (${votePct.toFixed(0)}% stake setuju). Reward dibagikan.`, 'ok');
+      } else {
+        stats.orphan++;
+        setStatus(`Blok #${epoch} DITOLAK — hanya ${votePct.toFixed(0)}% suara setuju.`, 'fail');
+        log(`Blok #${epoch} dari <b>${proposer.name}</b> gagal mencapai kuorum 2/3 (hanya ${votePct.toFixed(0)}%). Tidak ada reward.`, 'danger');
+      }
+
+      chain.push({
+        height: epoch, proposer: proposer.name, color: proposer.color,
+        votePct, finalized
+      });
+      if(chain.length>30) chain.shift();
+      renderChain();
+
+      // Slashing check
+      const byzActive = validators.filter(v=>v.byzantine);
+      let slashedCard = null;
+      if(byzActive.length>0 && Math.random() < 0.16){
+        const target = byzActive[Math.floor(Math.random()*byzActive.length)];
+        const cut = 0.05 + Math.random()*0.10;
+        const lost = target.stake*cut;
+        target.stake = Math.max(5, target.stake - lost);
+        stats.slash++;
+        slashedCard = target.id;
+        log(`⚠ <b>${target.name}</b> terdeteksi double-signing dan kena <b>slashing</b> (-${lost.toFixed(1)} stake).`, 'danger');
+      }
+
+      renderValidators();
+      renderWheel();
+      renderStats();
+      if(slashedCard){
+        const cardEl = el.validatorList.querySelector(`[data-id="${slashedCard}"]`);
+        if(cardEl){ cardEl.classList.add('is-slashed'); setTimeout(()=>cardEl.classList.remove('is-slashed'), 900); }
+      }
+
+      return wait(1100);
+    }).then(()=>{
+      setStatus('Siap untuk blok berikutnya.', '');
+      inRound = false;
+    });
+  }
+
+  function wait(ms){ return new Promise(r=>setTimeout(r, ms)); }
+
+  // ---------- Autoplay ----------
+  function autoLoop(){
+    if(!running) return;
+    runRound().then(()=>{
+      if(!running) return;
+      const gap = parseInt(el.speedSelect.value, 10);
+      autoTimer = setTimeout(autoLoop, gap);
+    });
+  }
+
+  el.btnStart.addEventListener('click', ()=>{
+    running = !running;
+    if(running){
+      el.btnStart.textContent = '⏸ Jeda';
+      el.btnStep.disabled = true;
+      autoLoop();
+    } else {
+      el.btnStart.textContent = '▶ Mulai Otomatis';
+      el.btnStep.disabled = false;
+      clearTimeout(autoTimer);
+    }
+  });
+
+  el.btnStep.addEventListener('click', ()=>{
+    if(inRound || running) return;
+    el.btnStep.disabled = true;
+    runRound().then(()=>{ el.btnStep.disabled = false; });
+  });
+
+  el.btnReset.addEventListener('click', ()=>{
+    running = false; inRound = false;
+    clearTimeout(autoTimer);
+    el.btnStart.textContent = '▶ Mulai Otomatis';
+    el.btnStep.disabled = false;
+    epoch = 0; chain = []; stats = { final:0, orphan:0, slash:0 };
+    currentRotation = 0;
+    el.wheel.style.transform = 'rotate(0deg)';
+    validators = [
+      mkV('Node Alpha', 180), mkV('Node Beta', 120), mkV('Node Gamma', 90),
+      mkV('Node Delta', 60), mkV('Node Epsilon', 40), mkV('Node Zeta', 30),
+    ];
+    assignColors();
+    setStatus('Tekan “Blok Berikutnya” atau “Mulai Otomatis” untuk memulai.', '');
+    el.logList.innerHTML = '<div class="log-empty">Log akan muncul di sini seiring simulasi berjalan.</div>';
+    renderValidators(); renderWheel(); renderStats(); renderChain();
+  });
+
+  el.btnAdd.addEventListener('click', ()=>{
+    if(inRound || validators.length>=8) return;
+    const n = validators.length+1;
+    const v = mkV('Node '+n, 40+Math.round(Math.random()*80));
+    v.color = PALETTE[(validators.length) % PALETTE.length];
+    validators.push(v);
+    renderValidators(); renderWheel(); renderStats();
+  });
+
+  // ---------- Init ----------
+  renderValidators();
+  renderWheel();
+  renderStats();
+  renderChain();
+})();
+</script>
+</body>
+</html>
